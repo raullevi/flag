@@ -1,0 +1,51 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Helper functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    function getUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+    function isStudent() {
+      return isAuthenticated() && getUserData().role == 'student';
+    }
+    function isMentor() {
+      return isAuthenticated() && getUserData().role == 'mentor';
+    }
+    function isAdmin() {
+      return isAuthenticated() && (getUserData().role == 'admin' || request.auth.token.email == 'rakulrakul376@gmail.com');
+    }
+    
+    // Users collection
+    match /users/{uid} {
+      allow create: if request.auth.uid == uid;
+      allow read, update: if request.auth.uid == uid || isMentor() || isAdmin();
+    }
+    
+    // Students collection
+    match /students/{uid} {
+      allow read, write: if request.auth.uid == uid || isMentor() || isAdmin();
+    }
+    
+    // GP Submissions
+    match /gpSubmissions/{submissionId} {
+      allow create: if isStudent() && request.resource.data.studentId == request.auth.uid;
+      allow read, update: if request.auth.uid == resource.data.studentId || isMentor() || isAdmin();
+    }
+    
+    // Letters
+    match /letters/{letterId} {
+      allow create: if isStudent() && request.resource.data.studentId == request.auth.uid;
+      allow read, update: if request.auth.uid == resource.data.studentId || isMentor() || isAdmin();
+    }
+    
+    // Join Requests
+    match /joinRequests/{requestId} {
+      allow create: if isStudent() && request.resource.data.studentId == request.auth.uid;
+      allow read: if isStudent() || isMentor() || isAdmin();
+      allow update: if isMentor() || isAdmin();
+    }
+  }
+}
